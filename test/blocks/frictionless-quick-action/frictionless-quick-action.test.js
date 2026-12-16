@@ -69,6 +69,23 @@ describe('Frictionless Quick Action Block', () => {
     expect(qac).to.not.be.null;
   });
 
+  it('reuses the preloaded resize editor and restores its keyboard access on open', async () => {
+    document.body.innerHTML = await readFile({ path: './mocks/crop-image-quick-action.html' });
+    const block = document.body.querySelector('.frictionless-quick-action');
+    const preloaded = createTag('div', {
+      id: 'resize-image-container',
+      class: 'quick-action-container hidden',
+      inert: '',
+    });
+    block.append(preloaded);
+
+    await runQuickAction('resize-image', ['data:image/png;base64,'], block);
+
+    expect(block.querySelectorAll('#resize-image-container')).to.have.lengthOf(1);
+    expect(preloaded.classList.contains('hidden')).to.be.false;
+    expect(preloaded.inert).to.be.false;
+  });
+
   it('should test showErrorToast', async () => {
     document.body.innerHTML = await readFile({ path: './mocks/crop-image-quick-action.html' });
     const block = document.body.querySelector('.frictionless-quick-action');

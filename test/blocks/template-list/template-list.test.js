@@ -1,6 +1,6 @@
 import { expect } from '@esm-bundle/chai';
 import { setLibs } from '../../../express/code/scripts/utils.js';
-import decorate, { decorateTemplateList } from '../../../express/code/blocks/template-list/template-list.js';
+import decorate, { createGridViewControls, decorateTemplateList } from '../../../express/code/blocks/template-list/template-list.js';
 
 setLibs('/libs');
 
@@ -61,6 +61,30 @@ describe('Template List Block', () => {
     it('should be a function', () => {
       expect(decorate).to.be.a('function');
     });
+  });
+
+  it('keeps the pressed grid control in sync with the rendered layout', () => {
+    const wrapper = document.createElement('div');
+    wrapper.className = 'template-list-wrapper';
+    const template = document.createElement('a');
+    template.className = 'template';
+    mockBlock.append(template);
+    wrapper.append(mockBlock);
+    const views = createGridViewControls(mockBlock, {}, ['Small grid', 'Medium grid', 'Large grid'], 'md');
+    const [small, medium, large] = views.querySelectorAll('button');
+    expect(medium.getAttribute('aria-pressed')).to.equal('true');
+    expect(mockBlock.classList.contains('md-view')).to.be.true;
+
+    large.click();
+    expect(medium.getAttribute('aria-pressed')).to.equal('false');
+    expect(large.getAttribute('aria-pressed')).to.equal('true');
+    expect(wrapper.classList.contains('lg-view')).to.be.true;
+    expect(mockBlock.classList.contains('md-view')).to.be.false;
+
+    large.click();
+    expect(views.querySelector('[aria-pressed="true"]')).to.be.null;
+    expect(wrapper.classList.contains('lg-view')).to.be.false;
+    expect(small.getAttribute('aria-label')).to.equal('Small grid');
   });
 
   describe('Utility Functions', () => {

@@ -15,6 +15,7 @@ import {
   executeQuickAction,
   processFilesForQuickAction,
   ensureCCEverywhere,
+  revealQuickActionContainer,
   schedulePreloadQuickAction,
   PRELOAD_ENABLED_QUICK_ACTIONS_DESKTOP,
   getErrorMsg,
@@ -225,17 +226,7 @@ export async function runQuickAction(quickActionId, data, block, fromQrCode = fa
   // TODO: need the button labels from the placeholders sheet if the SDK default doens't work.
   const exportConfig = createDefaultExportConfig();
 
-  const id = `${quickActionId}-container`;
-  // Reuse the container preloadQuickAction() already created (and warmed up the SDK against) if
-  // present, instead of appending a duplicate with the same id - the warmed-up iframe is attached
-  // under that exact element, and moving it to a new one would reload it, discarding the warmup.
-  // preloadQuickAction() creates it with the `hidden` class (out of flow, invisible) so it doesn't
-  // disturb the upload page's layout before the user picks a file; reveal it now, instantly
-  // (no fade) since the dropzone's own fadeOut below already animates the visible transition.
-  quickActionContainer = block.querySelector(`#${id}`)
-    ?? createTag('div', { id, class: 'quick-action-container' });
-  quickActionContainer.classList.remove('hidden');
-  if (!quickActionContainer.isConnected) block.append(quickActionContainer);
+  quickActionContainer = revealQuickActionContainer(quickActionId, block, createTag);
   const divs = block.querySelectorAll(':scope > div');
   if (divs[1]) [, uploadContainer] = divs;
   fadeOut(uploadContainer);

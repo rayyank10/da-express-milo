@@ -786,6 +786,7 @@ export async function preloadQuickAction(quickAction, block, options) {
     const id = `${quickAction}-container`;
     const quickActionContainer = block.querySelector(`#${id}`)
       ?? createTag('div', { id, class: 'quick-action-container hidden' });
+    if (quickActionContainer.classList.contains('hidden')) quickActionContainer.inert = true;
     if (!quickActionContainer.isConnected) block.append(quickActionContainer);
     sdk?.quickAction.warmup(getQuickActionId(quickAction), 'preload', createContainerConfig(quickAction));
     return sdk;
@@ -793,6 +794,17 @@ export async function preloadQuickAction(quickAction, block, options) {
     window.lana?.log(`[FrictionlessQA] Failed to preload quick action: ${error?.message || error}`, { tags: 'frictionless-utils', severity: 'warning' });
     return undefined;
   }
+}
+
+export function revealQuickActionContainer(quickAction, block, createTag) {
+  const id = `${quickAction}-container`;
+  // Keep the original container so the SDK's preloaded iframe does not reload.
+  const container = block.querySelector(`#${id}`)
+    ?? createTag('div', { id, class: 'quick-action-container' });
+  container.classList.remove('hidden');
+  container.inert = false;
+  if (!container.isConnected) block.append(container);
+  return container;
 }
 
 export function schedulePreloadQuickAction(quickAction, block, options) {

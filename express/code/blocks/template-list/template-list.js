@@ -24,7 +24,7 @@ import { sanitizeAuthorHtml } from '../../scripts/utils/content-replace.js';
 
 let createTag; let getConfig;
 let getMetadata; let decorateSections;
-let replaceKey;
+let replaceKey; let replaceKeyArray;
 function wordStartsWithVowels(word) {
   return word.match('^[aieouâêîôûäëïöüàéèùœAIEOUÂÊÎÔÛÄËÏÖÜÀÉÈÙŒ].*');
 }
@@ -1215,6 +1215,20 @@ async function decorateNewTemplates(block, props, options = { reDrawMasonry: fal
   }
 }
 
+function setGridView(block, buttons, selectedButton) {
+  const blockWrapper = block.closest('.template-list-wrapper');
+  const selectedView = selectedButton?.dataset.view;
+  buttons.forEach((button) => {
+    const pressed = button === selectedButton;
+    button.classList.toggle('active', pressed);
+    button.setAttribute('aria-pressed', String(pressed));
+  });
+  ['sm', 'md', 'lg'].forEach((view) => {
+    block.classList.toggle(`${view}-view`, view === selectedView);
+    blockWrapper?.classList.toggle(`${view}-view`, view === selectedView);
+  });
+}
+
 async function redrawTemplates(block, toolBar, props) {
   const heading = toolBar.querySelector('h2');
   const lang = getConfig().locale.ietf;
@@ -1228,14 +1242,9 @@ async function redrawTemplates(block, toolBar, props) {
   await decorateNewTemplates(block, props, { reDrawMasonry: true }).then(() => {
     heading.textContent = heading.textContent.replace(`${currentTotal}`, props.total.toLocaleString(lang));
     updateOptionsStatus(block, toolBar, props);
-    if (block.querySelectorAll('.template').length <= 0) {
+    if (!block.querySelector('.template:not(.placeholder)')) {
       const viewButtons = toolBar.querySelectorAll('.view-toggle-button');
-      viewButtons.forEach((button) => {
-        button.classList.remove('active');
-      });
-      ['sm-view', 'md-view', 'lg-view'].forEach((className) => {
-        block.classList.remove(className);
-      });
+      setGridView(block, viewButtons, null);
     }
   });
 }
@@ -1372,63 +1381,55 @@ function getPlaceholderWidth(block) {
 }
 
 function toggleMasonryView(block, button, toggleButtons, props) {
-  const templatesToView = block.querySelectorAll('.template:not(.placeholder)');
-  const blockWrapper = block.closest('.template-list-wrapper');
-  if (!button.classList.contains('active') && templatesToView.length > 0) {
-    toggleButtons.forEach((b) => {
-      if (b !== button) {
-        b.classList.remove('active');
-      }
-    });
-
-    ['sm-view', 'md-view', 'lg-view'].forEach((className) => {
-      if (className !== `${button.dataset.view}-view`) {
-        block.classList.remove(className);
-        blockWrapper.classList.remove(className);
-      }
-    });
-    button.classList.add('active');
-    block.classList.add(`${button.dataset.view}-view`);
-    blockWrapper.classList.add(`${button.dataset.view}-view`);
-
-    props.masonry?.draw();
-  } else {
-    button.classList.remove('active');
-    ['sm-view', 'md-view', 'lg-view'].forEach((className) => {
-      block.classList.remove(className);
-      blockWrapper.classList.remove(className);
-    });
-
-    props.masonry?.draw();
-  }
+  const canSelect = button.getAttribute('aria-pressed') !== 'true'
+    && block.querySelector('.template:not(.placeholder)');
+  setGridView(block, toggleButtons, canSelect ? button : null);
+  props.masonry?.draw();
 
   const placeholder = block.querySelector('.template.placeholder');
   const ratios = props.placeholderFormat;
   const width = getPlaceholderWidth(block);
 
-  if (ratios?.length === 2) {
-    const height = (ratios[1] / ratios[0]) * width;
-    placeholder.style = `height: ${height - 21}px`;
-    if (width / height > 1.3) {
-      placeholder.classList.add('wide');
-    }
+  if (!placeholder || ratios?.length !== 2) return;
+
+  if (!width) {
+    placeholder.style.removeProperty('height');
+    return;
+  }
+  const height = (ratios[1] / ratios[0]) * width;
+  placeholder.style.height = `${height - 21}px`;
+  if (width / height > 1.3) {
+    placeholder.classList.add('wide');
   }
 }
 
-function initViewToggle(block, toolBar, props) {
-  const toggleButtons = toolBar.querySelectorAll('.view-toggle-button ');
-  const authoredViewIndex = ['sm', 'md', 'lg'].findIndex((size) => getMetadata('initial-template-view')?.toLowerCase().trim() === size);
-  const initViewIndex = authoredViewIndex === -1 ? 0 : authoredViewIndex;
-
-  toggleButtons.forEach((button, index) => {
-    if (index === initViewIndex && getMetadata('initial-template-view') !== 'no') {
-      toggleMasonryView(block, button, toggleButtons, props);
-    }
-
+export function createGridViewControls(block, props, labels, initialView) {
+  const views = document.createElement('div');
+  views.className = 'views';
+  const sizes = [['sm', 'small'], ['md', 'medium'], ['lg', 'large']];
+  const toggleButtons = sizes.map(([size, name], index) => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = `view-toggle-button ${name}-view`;
+    button.dataset.view = size;
+    button.setAttribute('aria-label', labels[index]);
+    button.setAttribute('aria-pressed', 'false');
+    const icon = getIconElementDeprecated(`${name}_grid`);
+    icon.setAttribute('aria-hidden', 'true');
+    button.append(icon);
+    return button;
+  });
+  toggleButtons.forEach((button) => {
     button.addEventListener('click', () => {
       toggleMasonryView(block, button, toggleButtons, props);
     }, { passive: true });
   });
+  if (initialView !== 'no') {
+    const initialButton = toggleButtons.find((button) => button.dataset.view === initialView);
+    toggleMasonryView(block, initialButton ?? toggleButtons[0], toggleButtons, props);
+  }
+  views.append(...toggleButtons);
+  return views;
 }
 
 async function decorateBreadcrumbs(block) {
@@ -1457,15 +1458,6 @@ async function decorateToolbar(block, section, props) {
     const toolBarFirstWrapper = toolBar.querySelector('.wrapper-content-search');
     const functionsWrapper = toolBar.querySelector('.wrapper-functions');
 
-    const viewsWrapper = createTag('div', { class: 'views' });
-
-    const smView = createTag('a', { class: 'view-toggle-button small-view', 'data-view': 'sm' });
-    smView.append(getIconElementDeprecated('small_grid'));
-    const mdView = createTag('a', { class: 'view-toggle-button medium-view', 'data-view': 'md' });
-    mdView.append(getIconElementDeprecated('medium_grid'));
-    const lgView = createTag('a', { class: 'view-toggle-button large-view', 'data-view': 'lg' });
-    lgView.append(getIconElementDeprecated('large_grid'));
-
     const functionsObj = await makeTemplateFunctions();
     const functions = await decorateFunctionsContainer(
       block,
@@ -1474,15 +1466,20 @@ async function decorateToolbar(block, section, props) {
       props,
     );
 
-    viewsWrapper.append(smView, mdView, lgView);
-    functionsWrapper.append(viewsWrapper, functions.desktop);
+    const sizes = await replaceKeyArray([
+      'view-toggle-small-grid', 'view-toggle-medium-grid', 'view-toggle-large-grid',
+    ], getConfig());
+    const initialView = getMetadata('initial-template-view')?.toLowerCase().trim();
+    functionsWrapper.append(
+      createGridViewControls(block, props, sizes, initialView),
+      functions.desktop,
+    );
 
     toolBar.append(toolBarFirstWrapper, functionsWrapper, functions.mobile);
 
     decorateSearchFunctions(toolBar, section, props);
     initDrawer(block, section, toolBar, props);
     initFilterSort(block, toolBar, props);
-    initViewToggle(block, toolBar, props);
     initToolbarShadow(block, toolBar);
   }
 }
@@ -1986,7 +1983,7 @@ function constructProps() {
 export default async function decorate(block) {
   await Promise.all([import(`${getLibs()}/utils/utils.js`), import(`${getLibs()}/features/placeholders.js`)]).then(([utils, placeholders]) => {
     ({ createTag, getConfig, getMetadata } = utils);
-    ({ replaceKey } = placeholders);
+    ({ replaceKey, replaceKeyArray } = placeholders);
   });
   const newBlock = block.cloneNode(true);
   block.parentNode.insertBefore(newBlock, block);

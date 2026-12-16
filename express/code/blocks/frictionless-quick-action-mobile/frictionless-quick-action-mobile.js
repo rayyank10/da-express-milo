@@ -17,6 +17,7 @@ import {
   executeQuickAction,
   processFilesForQuickAction,
   ensureCCEverywhere,
+  revealQuickActionContainer,
   schedulePreloadQuickAction,
   PRELOAD_ENABLED_QUICK_ACTIONS_MOBILE,
   getErrorMsg,
@@ -80,16 +81,7 @@ export async function runQuickAction(quickActionId, data, block) {
   const { downloadText, editText } = await getExportTexts();
   const exportConfig = await createMobileExportConfig(quickActionId, downloadText, editText);
 
-  const id = `${quickActionId}-container`;
-  // Reuse the container preloadQuickAction() already created (and warmed up the SDK against) if
-  // present, instead of appending a duplicate with the same id - the warmed-up iframe is attached
-  // under that exact element, and moving it to a new one would reload it, discarding the warmup.
-  // preloadQuickAction() creates it with the `hidden` class (out of flow, invisible) so it doesn't
-  // disturb the upload page's layout before the user picks a file; reveal it now.
-  quickActionContainer = block.querySelector(`#${id}`)
-    ?? createTag('div', { id, class: 'quick-action-container' });
-  quickActionContainer.classList.remove('hidden');
-  if (!quickActionContainer.isConnected) block.append(quickActionContainer);
+  quickActionContainer = revealQuickActionContainer(quickActionId, block, createTag);
 
   ui2SDK();
 
