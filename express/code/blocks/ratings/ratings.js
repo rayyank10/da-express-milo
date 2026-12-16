@@ -129,14 +129,22 @@ export default async function decorate(block) {
       const val = parseFloat(input.value) ?? 0;
       const index = Math.round(val);
       if (val !== index) return;
-      if (ratings[index - 1].feedbackRequired || textarea.value !== '') {
+      const ratingIndex = index - 1; // 0-based index
+      const isFeedbackRequired = ratings[ratingIndex].feedbackRequired;
+      const hasComment = textarea.value !== '';
+      // Only show countdown for 1-3 star ratings with feedback required
+      // 4-5 star ratings should never trigger countdown
+      if (isFeedbackRequired && !hasComment) {
         commentBox.classList.add('submit--appear');
         timerAnimation.remove();
         countdown(false);
       } else {
         commentBox.classList.remove('submit--appear');
-        stars[index - 1].parentElement.appendChild(timerAnimation);
-        countdown(true);
+        // Only append timer animation for 1-3 star ratings
+        if (isFeedbackRequired) {
+          stars[ratingIndex].parentElement.appendChild(timerAnimation);
+        }
+        countdown(false);
       }
       commentBox.classList.add('comment--appear');
     };
@@ -187,17 +195,21 @@ export default async function decorate(block) {
     };
     input.addEventListener('keyup', (e) => {
       const isRTL = getComputedStyle(block).direction === 'rtl';
+      let newValue = input.value;
       if (e.code === 'ArrowLeft') {
-        input.value = isRTL ? Number(input.value) + 1 : input.value - 1;
+        newValue = isRTL ? Number(input.value) + 1 : input.value - 1;
       } else if (e.code === 'ArrowDown') {
-        input.value -= 1;
+        newValue -= 1;
       } else if (e.code === 'ArrowRight') {
-        input.value = isRTL ? Number(input.value) - 1 : input.value + 1;
+        newValue = isRTL ? Number(input.value) - 1 : input.value + 1;
       } else if (e.code === 'ArrowUp') {
-        input.value += 1;
+        newValue += 1;
       } else {
         return;
       }
+      // Clamp value to 1-5 range
+      const clampedValue = Math.max(1, Math.min(5, newValue));
+      input.value = clampedValue;
       updateSliderValue();
       scrollToScrollAnchor();
     });

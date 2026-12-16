@@ -1391,6 +1391,9 @@ function toggleMasonryView(block, button, toggleButtons, props) {
     block.classList.add(`${button.dataset.view}-view`);
     blockWrapper.classList.add(`${button.dataset.view}-view`);
 
+    const ariaLabel = await replaceKey(`view-toggle-${button.dataset.view}-grid`, getConfig());
+    button.setAttribute('aria-label', ariaLabel);
+
     props.masonry?.draw();
   } else {
     button.classList.remove('active');
@@ -1398,6 +1401,9 @@ function toggleMasonryView(block, button, toggleButtons, props) {
       block.classList.remove(className);
       blockWrapper.classList.remove(className);
     });
+
+    const ariaLabel = await replaceKey(`view-toggle-${button.dataset.view}-grid`, getConfig());
+    button.setAttribute('aria-label', ariaLabel);
 
     props.masonry?.draw();
   }
@@ -1428,6 +1434,13 @@ function initViewToggle(block, toolBar, props) {
     button.addEventListener('click', () => {
       toggleMasonryView(block, button, toggleButtons, props);
     }, { passive: true });
+
+    button.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        toggleMasonryView(block, button, toggleButtons, props);
+      }
+    });
   });
 }
 
@@ -1459,11 +1472,11 @@ async function decorateToolbar(block, section, props) {
 
     const viewsWrapper = createTag('div', { class: 'views' });
 
-    const smView = createTag('a', { class: 'view-toggle-button small-view', 'data-view': 'sm' });
+    const smView = createTag('a', { class: 'view-toggle-button small-view', 'data-view': 'sm', 'role': 'button', 'aria-label': await replaceKey('view-toggle-small-grid', getConfig()) });
     smView.append(getIconElementDeprecated('small_grid'));
-    const mdView = createTag('a', { class: 'view-toggle-button medium-view', 'data-view': 'md' });
+    const mdView = createTag('a', { class: 'view-toggle-button medium-view', 'data-view': 'md', 'role': 'button', 'aria-label': await replaceKey('view-toggle-medium-grid', getConfig()) });
     mdView.append(getIconElementDeprecated('medium_grid'));
-    const lgView = createTag('a', { class: 'view-toggle-button large-view', 'data-view': 'lg' });
+    const lgView = createTag('a', { class: 'view-toggle-button large-view', 'data-view': 'lg', 'role': 'button', 'aria-label': await replaceKey('view-toggle-large-grid', getConfig()) });
     lgView.append(getIconElementDeprecated('large_grid'));
 
     const functionsObj = await makeTemplateFunctions();

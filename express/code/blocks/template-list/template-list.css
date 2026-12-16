@@ -1437,6 +1437,12 @@
   margin-left: 2px;
 }
 
+.template-list-fullwidth-apipowered-container .api-templates-toolbar .category-list-wrapper .category-list li a:focus {
+  outline: none;
+  background-color: var(--color-gray-200);
+  color: var(--color-info-accent);
+}
+
 .template-list-fullwidth-apipowered-container .api-templates-toolbar .category-list-wrapper .category-list li a {
   color: var(--color-black);
   font-weight: 400;
