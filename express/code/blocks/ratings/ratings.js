@@ -129,7 +129,7 @@ export default async function decorate(block) {
       const val = parseFloat(input.value) ?? 0;
       const index = Math.round(val);
       if (val !== index) return;
-      if (ratings[index - 1].feedbackRequired || textarea.value !== '') {
+      if (ratings[index - 1].feedbackRequired || textarea.value !== '' || index >= 4) {
         commentBox.classList.add('submit--appear');
         timerAnimation.remove();
         countdown(false);
@@ -152,6 +152,7 @@ export default async function decorate(block) {
         updateCommentBoxAndTimer();
       }
       tooltipText.textContent = ratings[index - 1].text;
+      input.setAttribute('aria-valuetext', `${index} ${ratings[index - 1].text}`);
       tooltipImg.innerHTML = '';
       tooltipImg.appendChild(ratings[index - 1].img);
       textareaLabel.textContent = ratings[index - 1].textareaLabel;
@@ -174,6 +175,8 @@ export default async function decorate(block) {
     // Slider event listeners.
     input.addEventListener('input', () => updateSliderValue(false));
     input.addEventListener('change', () => updateSliderValue());
+    const initialRating = Math.round(Number(input.value));
+    input.setAttribute('aria-valuetext', `${initialRating} ${ratings[initialRating - 1].text}`);
     let firstTimeInteract = true;
     const scrollToScrollAnchor = () => {
       if (firstTimeInteract) {
@@ -185,19 +188,24 @@ export default async function decorate(block) {
         scrollAnchor.scrollIntoViewIfNeeded(false);
       }
     };
-    input.addEventListener('keyup', (e) => {
+    input.addEventListener('keydown', (e) => {
       const isRTL = getComputedStyle(block).direction === 'rtl';
-      if (e.code === 'ArrowLeft') {
-        input.value = isRTL ? Number(input.value) + 1 : input.value - 1;
+      if (e.code === 'Home') {
+        input.value = input.min;
+      } else if (e.code === 'End') {
+        input.value = input.max;
+      } else if (e.code === 'ArrowLeft') {
+        input.value = isRTL ? Number(input.value) + 1 : Number(input.value) - 1;
       } else if (e.code === 'ArrowDown') {
-        input.value -= 1;
+        input.value = Number(input.value) - 1;
       } else if (e.code === 'ArrowRight') {
-        input.value = isRTL ? Number(input.value) - 1 : input.value + 1;
+        input.value = isRTL ? Number(input.value) - 1 : Number(input.value) + 1;
       } else if (e.code === 'ArrowUp') {
-        input.value += 1;
+        input.value = Number(input.value) + 1;
       } else {
         return;
       }
+      e.preventDefault();
       updateSliderValue();
       scrollToScrollAnchor();
     });
@@ -287,7 +295,7 @@ export default async function decorate(block) {
       min: '1',
       max: '5',
       step: '0.001',
-      value: '4.5',
+      value: '5',
       'aria-labelledby': toClassName(title),
     });
     slider.appendChild(input);

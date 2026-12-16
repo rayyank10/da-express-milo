@@ -991,7 +991,7 @@ async function decorateSearchFunctions(toolBar, section, props) {
   const taskDropdown = createTag('div', { class: 'task-dropdown' });
   const taskDropdownChev = getIconElementDeprecated('drop-down-arrow');
   const taskDropdownToggle = createTag('button', { class: 'task-dropdown-toggle' });
-  const taskDropdownList = createTag('ul', { class: 'task-dropdown-list' });
+  const taskDropdownList = createTag('ul', { class: 'task-dropdown-list', tabindex: '0' });
   const categories = JSON.parse(taskCats);
   const categoryIcons = taskCatIcons.replace(/\s/g, '').split(',');
   let optionMatched = false;
@@ -1232,6 +1232,7 @@ async function redrawTemplates(block, toolBar, props) {
       const viewButtons = toolBar.querySelectorAll('.view-toggle-button');
       viewButtons.forEach((button) => {
         button.classList.remove('active');
+        button.setAttribute('aria-pressed', 'false');
       });
       ['sm-view', 'md-view', 'lg-view'].forEach((className) => {
         block.classList.remove(className);
@@ -1372,9 +1373,8 @@ function getPlaceholderWidth(block) {
 }
 
 function toggleMasonryView(block, button, toggleButtons, props) {
-  const templatesToView = block.querySelectorAll('.template:not(.placeholder)');
   const blockWrapper = block.closest('.template-list-wrapper');
-  if (!button.classList.contains('active') && templatesToView.length > 0) {
+  if (!button.classList.contains('active')) {
     toggleButtons.forEach((b) => {
       if (b !== button) {
         b.classList.remove('active');
@@ -1402,6 +1402,10 @@ function toggleMasonryView(block, button, toggleButtons, props) {
     props.masonry?.draw();
   }
 
+  toggleButtons.forEach((toggleButton) => {
+    toggleButton.setAttribute('aria-pressed', String(toggleButton.classList.contains('active')));
+  });
+
   const placeholder = block.querySelector('.template.placeholder');
   const ratios = props.placeholderFormat;
   const width = getPlaceholderWidth(block);
@@ -1417,11 +1421,12 @@ function toggleMasonryView(block, button, toggleButtons, props) {
 
 function initViewToggle(block, toolBar, props) {
   const toggleButtons = toolBar.querySelectorAll('.view-toggle-button ');
-  const authoredViewIndex = ['sm', 'md', 'lg'].findIndex((size) => getMetadata('initial-template-view')?.toLowerCase().trim() === size);
+  const initialView = getMetadata('initial-template-view')?.toLowerCase().trim();
+  const authoredViewIndex = ['sm', 'md', 'lg'].findIndex((size) => initialView === size);
   const initViewIndex = authoredViewIndex === -1 ? 0 : authoredViewIndex;
 
   toggleButtons.forEach((button, index) => {
-    if (index === initViewIndex && getMetadata('initial-template-view') !== 'no') {
+    if (index === initViewIndex && initialView !== 'no') {
       toggleMasonryView(block, button, toggleButtons, props);
     }
 
@@ -1459,11 +1464,11 @@ async function decorateToolbar(block, section, props) {
 
     const viewsWrapper = createTag('div', { class: 'views' });
 
-    const smView = createTag('a', { class: 'view-toggle-button small-view', 'data-view': 'sm' });
+    const smView = createTag('button', { class: 'view-toggle-button small-view', type: 'button', 'aria-label': await replaceKey('view-toggle-small-grid', getConfig()), 'aria-pressed': 'false', 'data-view': 'sm' });
     smView.append(getIconElementDeprecated('small_grid'));
-    const mdView = createTag('a', { class: 'view-toggle-button medium-view', 'data-view': 'md' });
+    const mdView = createTag('button', { class: 'view-toggle-button medium-view', type: 'button', 'aria-label': await replaceKey('view-toggle-medium-grid', getConfig()), 'aria-pressed': 'false', 'data-view': 'md' });
     mdView.append(getIconElementDeprecated('medium_grid'));
-    const lgView = createTag('a', { class: 'view-toggle-button large-view', 'data-view': 'lg' });
+    const lgView = createTag('button', { class: 'view-toggle-button large-view', type: 'button', 'aria-label': await replaceKey('view-toggle-large-grid', getConfig()), 'aria-pressed': 'false', 'data-view': 'lg' });
     lgView.append(getIconElementDeprecated('large_grid'));
 
     const functionsObj = await makeTemplateFunctions();
