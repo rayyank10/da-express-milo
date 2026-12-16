@@ -769,7 +769,7 @@ function getQuickActionId(quickAction) {
  * DOM parent afterwards without reloading it, so it has to be right from this first, hidden
  * open() call. Created with the `hidden` class (visibility: hidden, out of flow) so its
  * normal min-height doesn't push down the upload page's layout before the user picks a
- * file; the real quick action un-hides it on reveal.
+ * file. It is also inert until the real quick action reveals it.
  * @param quickAction the quick action id (e.g. 'resize-image')
  * @param block the frictionless block element the container should be appended to
  * @param options.getConfig milo's getConfig accessor
@@ -785,7 +785,8 @@ export async function preloadQuickAction(quickAction, block, options) {
     const sdk = await ensureCCEverywhere(getConfig);
     const id = `${quickAction}-container`;
     const quickActionContainer = block.querySelector(`#${id}`)
-      ?? createTag('div', { id, class: 'quick-action-container hidden' });
+      ?? createTag('div', { id, class: 'quick-action-container hidden', inert: '' });
+    if (quickActionContainer.isConnected && !quickActionContainer.classList.contains('hidden')) return sdk;
     if (!quickActionContainer.isConnected) block.append(quickActionContainer);
     sdk?.quickAction.warmup(getQuickActionId(quickAction), 'preload', createContainerConfig(quickAction));
     return sdk;

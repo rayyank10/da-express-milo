@@ -1232,9 +1232,11 @@ async function redrawTemplates(block, toolBar, props) {
       const viewButtons = toolBar.querySelectorAll('.view-toggle-button');
       viewButtons.forEach((button) => {
         button.classList.remove('active');
+        button.setAttribute('aria-pressed', 'false');
       });
       ['sm-view', 'md-view', 'lg-view'].forEach((className) => {
         block.classList.remove(className);
+        block.closest('.template-list-wrapper').classList.remove(className);
       });
     }
   });
@@ -1393,7 +1395,7 @@ function toggleMasonryView(block, button, toggleButtons, props) {
 
     props.masonry?.draw();
   } else {
-    button.classList.remove('active');
+    toggleButtons.forEach((b) => b.classList.remove('active'));
     ['sm-view', 'md-view', 'lg-view'].forEach((className) => {
       block.classList.remove(className);
       blockWrapper.classList.remove(className);
@@ -1401,6 +1403,10 @@ function toggleMasonryView(block, button, toggleButtons, props) {
 
     props.masonry?.draw();
   }
+
+  toggleButtons.forEach((b) => {
+    b.setAttribute('aria-pressed', String(b.classList.contains('active')));
+  });
 
   const placeholder = block.querySelector('.template.placeholder');
   const ratios = props.placeholderFormat;
@@ -1459,11 +1465,16 @@ async function decorateToolbar(block, section, props) {
 
     const viewsWrapper = createTag('div', { class: 'views' });
 
-    const smView = createTag('a', { class: 'view-toggle-button small-view', 'data-view': 'sm' });
+    const [smallLabel, mediumLabel, largeLabel] = await Promise.all([
+      replaceKey('view-toggle-small-grid', getConfig()),
+      replaceKey('view-toggle-medium-grid', getConfig()),
+      replaceKey('view-toggle-large-grid', getConfig()),
+    ]);
+    const smView = createTag('button', { type: 'button', class: 'view-toggle-button small-view', 'data-view': 'sm', 'aria-label': smallLabel, 'aria-pressed': 'false' });
     smView.append(getIconElementDeprecated('small_grid'));
-    const mdView = createTag('a', { class: 'view-toggle-button medium-view', 'data-view': 'md' });
+    const mdView = createTag('button', { type: 'button', class: 'view-toggle-button medium-view', 'data-view': 'md', 'aria-label': mediumLabel, 'aria-pressed': 'false' });
     mdView.append(getIconElementDeprecated('medium_grid'));
-    const lgView = createTag('a', { class: 'view-toggle-button large-view', 'data-view': 'lg' });
+    const lgView = createTag('button', { type: 'button', class: 'view-toggle-button large-view', 'data-view': 'lg', 'aria-label': largeLabel, 'aria-pressed': 'false' });
     lgView.append(getIconElementDeprecated('large_grid'));
 
     const functionsObj = await makeTemplateFunctions();

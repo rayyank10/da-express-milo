@@ -1,4 +1,4 @@
-import { getLibs, getFixedTopOffset, getLottie, lazyLoadLottiePlayer, toClassName, getIconElementDeprecated, decorateButtonsDeprecated } from '../../scripts/utils.js';
+import { getLibs, getFixedTopOffset, toClassName, getIconElementDeprecated, decorateButtonsDeprecated } from '../../scripts/utils.js';
 import { splitAndAddVariantsWithDash } from '../../scripts/utils/decorate.js';
 import {
   createStarRating,
@@ -91,67 +91,18 @@ export default async function decorate(block) {
     const submit = block.querySelector('input[type=submit]');
     const scrollAnchor = block.querySelector('.ratings-scroll-anchor');
     const commentBox = block.querySelector('.slider-comment');
-    const timerAnimation = createTag('div', { class: 'timer' });
     const syncSubmitDisabledState = () => {
       const shouldDisable = textarea.hasAttribute('required') && textarea.value.trim() === '';
       if (shouldDisable === (submit.getAttribute('aria-disabled') === 'true')) return;
       if (shouldDisable) submit.setAttribute('aria-disabled', 'true');
       else submit.removeAttribute('aria-disabled');
     };
-    // Countdown timer to auto-submit
-    const countdown = (bool) => {
-      if (bool) {
-        timerAnimation.innerHTML = getLottie(
-          'countdown',
-          '/express/code/blocks/ratings/countdown.json',
-          false,
-          true,
-          false,
-          false,
-        );
-        let counter = 10;
-        window.ratingSubmitCountdown = setInterval(() => {
-          if (counter > 0) {
-            counter -= 1;
-          } else {
-            clearInterval(window.ratingSubmitCountdown);
-            window.ratingSubmitCountdown = null;
-            if (submit.getAttribute('aria-disabled') !== 'true') submit.click();
-          }
-        }, 920);
-      } else if (window.ratingSubmitCountdown) {
-        clearInterval(window.ratingSubmitCountdown);
-        window.ratingSubmitCountdown = null;
-      }
-    };
-    // Updates the comment box
-    const updateCommentBoxAndTimer = () => {
-      const val = parseFloat(input.value) ?? 0;
-      const index = Math.round(val);
-      if (val !== index) return;
-      if (ratings[index - 1].feedbackRequired || textarea.value !== '') {
-        commentBox.classList.add('submit--appear');
-        timerAnimation.remove();
-        countdown(false);
-      } else {
-        commentBox.classList.remove('submit--appear');
-        stars[index - 1].parentElement.appendChild(timerAnimation);
-        countdown(true);
-      }
-      commentBox.classList.add('comment--appear');
-    };
     // Updates the value of the slider and tooltip.
-    const updateSliderValue = (snap = true) => {
-      timerAnimation.remove();
-      countdown(false);
-      let val = parseFloat(input.value) ?? 0;
-      const index = Math.round(val);
-      if (snap) {
-        val = index;
-        input.value = index;
-        updateCommentBoxAndTimer();
-      }
+    const updateSliderValue = () => {
+      const index = Number(input.value);
+      commentBox.classList.add('comment--appear', 'submit--appear');
       tooltipText.textContent = ratings[index - 1].text;
+      input.setAttribute('aria-valuetext', `${index} ${ratings[index - 1].text}`);
       tooltipImg.innerHTML = '';
       tooltipImg.appendChild(ratings[index - 1].img);
       textareaLabel.textContent = ratings[index - 1].textareaLabel;
@@ -172,8 +123,8 @@ export default async function decorate(block) {
       syncSubmitDisabledState();
     };
     // Slider event listeners.
-    input.addEventListener('input', () => updateSliderValue(false));
-    input.addEventListener('change', () => updateSliderValue());
+    input.addEventListener('input', updateSliderValue);
+    input.addEventListener('change', updateSliderValue);
     let firstTimeInteract = true;
     const scrollToScrollAnchor = () => {
       if (firstTimeInteract) {
@@ -186,20 +137,9 @@ export default async function decorate(block) {
       }
     };
     input.addEventListener('keyup', (e) => {
-      const isRTL = getComputedStyle(block).direction === 'rtl';
-      if (e.code === 'ArrowLeft') {
-        input.value = isRTL ? Number(input.value) + 1 : input.value - 1;
-      } else if (e.code === 'ArrowDown') {
-        input.value -= 1;
-      } else if (e.code === 'ArrowRight') {
-        input.value = isRTL ? Number(input.value) - 1 : input.value + 1;
-      } else if (e.code === 'ArrowUp') {
-        input.value += 1;
-      } else {
-        return;
+      if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(e.code)) {
+        scrollToScrollAnchor();
       }
-      updateSliderValue();
-      scrollToScrollAnchor();
     });
     ['mousedown', 'touchstart'].forEach((event) => {
       input.addEventListener(event, () => {
@@ -230,11 +170,6 @@ export default async function decorate(block) {
         scrollToScrollAnchor();
       });
     });
-    textarea.addEventListener('focus', () => {
-      commentBox.classList.add('submit--appear');
-      timerAnimation.remove();
-      countdown(false);
-    });
     // Get text from localStorage if they navigated away after typing then came back
     textarea.addEventListener('keyup', () => {
       localStorage.setItem(
@@ -244,6 +179,9 @@ export default async function decorate(block) {
       syncSubmitDisabledState();
     });
     textarea.addEventListener('input', syncSubmitDisabledState);
+    const initialRating = ratings[Number(input.value) - 1];
+    tooltipText.textContent = initialRating.text;
+    input.setAttribute('aria-valuetext', `${input.value} ${initialRating.text}`);
     const ccxActionRatingsFeedback = localStorage.getItem(
       `ccxActionRatingsFeedback${sheetCamelCase}`,
     );
@@ -286,8 +224,8 @@ export default async function decorate(block) {
       id: 'rating',
       min: '1',
       max: '5',
-      step: '0.001',
-      value: '4.5',
+      step: '1',
+      value: '4',
       'aria-labelledby': toClassName(title),
     });
     slider.appendChild(input);
@@ -423,8 +361,6 @@ export default async function decorate(block) {
     .replace(/(?:^\w|[A-Z]|\b\w)/g, (w, i) => (i === 0 ? w.toLowerCase() : w.toUpperCase()))
     .replace(/\s+|-+|\/+/g, '');
   block.innerHTML = '';
-  lazyLoadLottiePlayer(block);
-
   await regenerateBlockState(actionTitle, CTA, headingTag);
 
   // When the ratings are retrieved.
