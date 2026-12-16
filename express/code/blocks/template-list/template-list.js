@@ -538,17 +538,17 @@ async function makeTemplateFunctions() {
     premium: {
       placeholders: JSON.parse(await replaceKey('template-filter-premium', getConfig())),
       elements: {},
-      icons: await replaceKey('template-filter-premium-icons', getConfig()).replace(/\s/g, '').split(','),
+      icons: (await replaceKey('template-filter-premium-icons', getConfig())).replace(/\s/g, '').split(','),
     },
     animated: {
       placeholders: JSON.parse(await replaceKey('template-filter-animated', getConfig())),
       elements: {},
-      icons: await replaceKey('template-filter-animated-icons', getConfig()).replace(/\s/g, '').split(','),
+      icons: (await replaceKey('template-filter-animated-icons', getConfig())).replace(/\s/g, '').split(','),
     },
     sort: {
       placeholders: JSON.parse(await replaceKey('template-sort', getConfig())),
       elements: {},
-      icons: await replaceKey('template-sort-icons', getConfig()).replace(/\s/g, '').split(','),
+      icons: (await replaceKey('template-sort-icons', getConfig())).replace(/\s/g, '').split(','),
     },
   };
 
@@ -1215,6 +1215,45 @@ async function decorateNewTemplates(block, props, options = { reDrawMasonry: fal
   }
 }
 
+function getPlaceholderWidth(block) {
+  const desktop = window.innerWidth >= 900;
+  const tablet = window.innerWidth >= 600;
+  if (block.classList.contains('sm-view')) return tablet ? 165 : 106.33;
+  if (block.classList.contains('md-view')) {
+    if (desktop) return 258.5;
+    return tablet ? 227.33 : 165.5;
+  }
+  if (block.classList.contains('lg-view')) return tablet ? 352 : 335;
+  return null;
+}
+
+function setMasonryView(block, toggleButtons, view, { masonry, placeholderFormat }) {
+  const blockWrapper = block.closest('.template-list-wrapper');
+  toggleButtons.forEach((button) => {
+    const active = button.dataset.view === view;
+    button.classList.toggle('active', active);
+    button.setAttribute('aria-pressed', String(active));
+  });
+  ['sm', 'md', 'lg'].forEach((size) => {
+    block.classList.toggle(`${size}-view`, size === view);
+    blockWrapper.classList.toggle(`${size}-view`, size === view);
+  });
+
+  const placeholder = block.querySelector('.template.placeholder');
+  if (placeholder && placeholderFormat?.length === 2) {
+    const width = getPlaceholderWidth(block);
+    if (width) {
+      const height = (placeholderFormat[1] / placeholderFormat[0]) * width;
+      placeholder.style.height = `${height - 21}px`;
+      if (width / height > 1.3) placeholder.classList.add('wide');
+    } else {
+      placeholder.style.removeProperty('height');
+    }
+  }
+
+  masonry?.draw();
+}
+
 async function redrawTemplates(block, toolBar, props) {
   const heading = toolBar.querySelector('h2');
   const lang = getConfig().locale.ietf;
@@ -1228,14 +1267,8 @@ async function redrawTemplates(block, toolBar, props) {
   await decorateNewTemplates(block, props, { reDrawMasonry: true }).then(() => {
     heading.textContent = heading.textContent.replace(`${currentTotal}`, props.total.toLocaleString(lang));
     updateOptionsStatus(block, toolBar, props);
-    if (block.querySelectorAll('.template').length <= 0) {
-      const viewButtons = toolBar.querySelectorAll('.view-toggle-button');
-      viewButtons.forEach((button) => {
-        button.classList.remove('active');
-      });
-      ['sm-view', 'md-view', 'lg-view'].forEach((className) => {
-        block.classList.remove(className);
-      });
+    if (!block.querySelector('.template:not(.placeholder)')) {
+      setMasonryView(block, toolBar.querySelectorAll('.view-toggle-button'), null, props);
     }
   });
 }
@@ -1328,100 +1361,20 @@ function initFilterSort(block, toolBar, props) {
   }
 }
 
-function getPlaceholderWidth(block) {
-  let width;
-  if (window.innerWidth >= 900) {
-    if (block.classList.contains('sm-view')) {
-      width = 165;
-    }
-
-    if (block.classList.contains('md-view')) {
-      width = 258.5;
-    }
-
-    if (block.classList.contains('lg-view')) {
-      width = 352;
-    }
-  } else if (window.innerWidth >= 600) {
-    if (block.classList.contains('sm-view')) {
-      width = 165;
-    }
-
-    if (block.classList.contains('md-view')) {
-      width = 227.33;
-    }
-
-    if (block.classList.contains('lg-view')) {
-      width = 352;
-    }
-  } else {
-    if (block.classList.contains('sm-view')) {
-      width = 106.33;
-    }
-
-    if (block.classList.contains('md-view')) {
-      width = 165.5;
-    }
-
-    if (block.classList.contains('lg-view')) {
-      width = 335;
-    }
-  }
-
-  return width;
-}
-
 function toggleMasonryView(block, button, toggleButtons, props) {
-  const templatesToView = block.querySelectorAll('.template:not(.placeholder)');
-  const blockWrapper = block.closest('.template-list-wrapper');
-  if (!button.classList.contains('active') && templatesToView.length > 0) {
-    toggleButtons.forEach((b) => {
-      if (b !== button) {
-        b.classList.remove('active');
-      }
-    });
-
-    ['sm-view', 'md-view', 'lg-view'].forEach((className) => {
-      if (className !== `${button.dataset.view}-view`) {
-        block.classList.remove(className);
-        blockWrapper.classList.remove(className);
-      }
-    });
-    button.classList.add('active');
-    block.classList.add(`${button.dataset.view}-view`);
-    blockWrapper.classList.add(`${button.dataset.view}-view`);
-
-    props.masonry?.draw();
-  } else {
-    button.classList.remove('active');
-    ['sm-view', 'md-view', 'lg-view'].forEach((className) => {
-      block.classList.remove(className);
-      blockWrapper.classList.remove(className);
-    });
-
-    props.masonry?.draw();
-  }
-
-  const placeholder = block.querySelector('.template.placeholder');
-  const ratios = props.placeholderFormat;
-  const width = getPlaceholderWidth(block);
-
-  if (ratios?.length === 2) {
-    const height = (ratios[1] / ratios[0]) * width;
-    placeholder.style = `height: ${height - 21}px`;
-    if (width / height > 1.3) {
-      placeholder.classList.add('wide');
-    }
-  }
+  const hasTemplates = block.querySelector('.template:not(.placeholder)') !== null;
+  const canSelect = hasTemplates && !button.classList.contains('active');
+  setMasonryView(block, toggleButtons, canSelect ? button.dataset.view : null, props);
 }
 
 function initViewToggle(block, toolBar, props) {
-  const toggleButtons = toolBar.querySelectorAll('.view-toggle-button ');
-  const authoredViewIndex = ['sm', 'md', 'lg'].findIndex((size) => getMetadata('initial-template-view')?.toLowerCase().trim() === size);
+  const toggleButtons = toolBar.querySelectorAll('.view-toggle-button');
+  const authoredView = getMetadata('initial-template-view')?.toLowerCase().trim();
+  const authoredViewIndex = ['sm', 'md', 'lg'].indexOf(authoredView);
   const initViewIndex = authoredViewIndex === -1 ? 0 : authoredViewIndex;
 
   toggleButtons.forEach((button, index) => {
-    if (index === initViewIndex && getMetadata('initial-template-view') !== 'no') {
+    if (index === initViewIndex && authoredView !== 'no') {
       toggleMasonryView(block, button, toggleButtons, props);
     }
 
@@ -1459,11 +1412,11 @@ async function decorateToolbar(block, section, props) {
 
     const viewsWrapper = createTag('div', { class: 'views' });
 
-    const smView = createTag('a', { class: 'view-toggle-button small-view', 'data-view': 'sm' });
+    const smView = createTag('button', { type: 'button', class: 'view-toggle-button small-view', 'data-view': 'sm', 'aria-pressed': 'false', 'aria-label': await replaceKey('view-toggle-small-grid', getConfig()) });
     smView.append(getIconElementDeprecated('small_grid'));
-    const mdView = createTag('a', { class: 'view-toggle-button medium-view', 'data-view': 'md' });
+    const mdView = createTag('button', { type: 'button', class: 'view-toggle-button medium-view', 'data-view': 'md', 'aria-pressed': 'false', 'aria-label': await replaceKey('view-toggle-medium-grid', getConfig()) });
     mdView.append(getIconElementDeprecated('medium_grid'));
-    const lgView = createTag('a', { class: 'view-toggle-button large-view', 'data-view': 'lg' });
+    const lgView = createTag('button', { type: 'button', class: 'view-toggle-button large-view', 'data-view': 'lg', 'aria-pressed': 'false', 'aria-label': await replaceKey('view-toggle-large-grid', getConfig()) });
     lgView.append(getIconElementDeprecated('large_grid'));
 
     const functionsObj = await makeTemplateFunctions();

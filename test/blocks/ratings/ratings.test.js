@@ -58,10 +58,6 @@ describe('Ratings Block - syncSubmitDisabledState (WCAG 2.4.7)', () => {
 
   afterEach(() => {
     sinon.restore();
-    if (window.ratingSubmitCountdown) {
-      clearInterval(window.ratingSubmitCountdown);
-      window.ratingSubmitCountdown = null;
-    }
     clearRatingStorage();
   });
 
@@ -169,6 +165,7 @@ describe('Ratings Block - syncSubmitDisabledState (WCAG 2.4.7)', () => {
     const submit = block.querySelector('input[type=submit]');
     const form = block.querySelector('form');
 
+    block.querySelector('.one-star').click();
     textarea.setAttribute('required', 'true');
     textarea.value = '';
     textarea.dispatchEvent(new Event('input'));
@@ -213,21 +210,22 @@ describe('Ratings Block - slider interactions', () => {
 
   afterEach(() => {
     sinon.restore();
-    if (window.ratingSubmitCountdown) {
-      clearInterval(window.ratingSubmitCountdown);
-      window.ratingSubmitCountdown = null;
-    }
     clearRatingStorage();
   });
 
-  it('updateSliderValue: change event snaps slider and adds rated + star class to block', async () => {
+  it('keeps feedback out of the tab order until a rating is selected', async () => {
     await decorate(block);
     await waitForSlider(block);
 
     const input = block.querySelector('input[type=range]');
-    input.value = '4';
-    input.dispatchEvent(new Event('change'));
+    const commentBox = block.querySelector('.slider-comment');
+    expect(commentBox.inert).to.be.true;
+    expect(block.classList.contains('rated')).to.be.false;
 
+    input.value = '4';
+    input.dispatchEvent(new Event('input'));
+
+    expect(commentBox.inert).to.be.false;
     expect(block.classList.contains('rated')).to.be.true;
     expect(block.classList.contains('four-stars')).to.be.true;
   });
@@ -239,48 +237,46 @@ describe('Ratings Block - slider interactions', () => {
     const input = block.querySelector('input[type=range]');
     const tooltip = block.querySelector('.tooltip');
     input.value = '4';
-    input.dispatchEvent(new Event('change'));
+    input.dispatchEvent(new Event('input'));
 
     expect(tooltip.style.insetInlineStart).to.not.equal('');
   });
 
-  it('updateCommentBoxAndTimer: feedback-required rating (3 stars) shows submit section and no countdown', async () => {
+  it('shows Submit but requires feedback for three stars', async () => {
     await decorate(block);
     await waitForSlider(block);
 
     const input = block.querySelector('input[type=range]');
     const commentBox = block.querySelector('.slider-comment');
     input.value = '3';
-    input.dispatchEvent(new Event('change'));
+    input.dispatchEvent(new Event('input'));
 
     expect(commentBox.classList.contains('submit--appear')).to.be.true;
     expect(commentBox.classList.contains('comment--appear')).to.be.true;
-    expect(window.ratingSubmitCountdown).to.be.null;
+    expect(commentBox.querySelector('textarea').required).to.be.true;
+    expect(commentBox.querySelector('input[type=submit]').getAttribute('aria-disabled')).to.equal('true');
   });
 
-  it('countdown: starts interval for non-feedback-required rating (4 stars)', async () => {
+  it('leaves four- and five-star ratings open for explicit submission', async () => {
     await decorate(block);
     await waitForSlider(block);
 
     const input = block.querySelector('input[type=range]');
-    input.value = '4';
-    input.dispatchEvent(new Event('change'));
+    const form = block.querySelector('form');
+    const submit = form.querySelector('input[type=submit]');
+    const click = sinon.spy(submit, 'click');
+    const clock = sinon.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    for (const score of ['4', '5']) {
+      input.value = score;
+      input.dispatchEvent(new Event('input'));
+      clock.tick(15000);
 
-    expect(window.ratingSubmitCountdown).to.not.be.null;
-  });
-
-  it('countdown: clears interval when switching from 4-star to 3-star', async () => {
-    await decorate(block);
-    await waitForSlider(block);
-
-    const input = block.querySelector('input[type=range]');
-    input.value = '4';
-    input.dispatchEvent(new Event('change'));
-    expect(window.ratingSubmitCountdown).to.not.be.null;
-
-    input.value = '3';
-    input.dispatchEvent(new Event('change'));
-    expect(window.ratingSubmitCountdown).to.be.null;
+      expect(form.querySelector('.slider-comment').classList.contains('submit--appear')).to.be.true;
+      expect(submit.hasAttribute('aria-disabled')).to.be.false;
+      expect(form.querySelector('.timer')).to.be.null;
+      expect(block.querySelector('form')).to.equal(form);
+      expect(click.called).to.be.false;
+    }
   });
 
   it('updateSliderStyle: called on window resize without error', async () => {
@@ -290,55 +286,34 @@ describe('Ratings Block - slider interactions', () => {
     expect(() => window.dispatchEvent(new Event('resize'))).to.not.throw();
   });
 
-  it('updateSliderValue: input event (no snap) sets slider fill width', async () => {
+  it('updates the slider fill when the selected value changes', async () => {
     await decorate(block);
     await waitForSlider(block);
 
     const input = block.querySelector('input[type=range]');
     const sliderFill = block.querySelector('.slider-fill');
-    input.value = '4';
+    const initialWidth = sliderFill.style.width;
+    input.value = '2';
     input.dispatchEvent(new Event('input'));
 
-    expect(sliderFill.style.width).to.not.equal('');
+    expect(sliderFill.style.width).to.not.equal(initialWidth);
   });
 
-  it('scrollToScrollAnchor: ArrowLeft keyup decrements slider value (first-time path)', async () => {
+  it('keeps the accessible value text in sync with all five visible rating labels', async () => {
     await decorate(block);
     await waitForSlider(block);
 
     const input = block.querySelector('input[type=range]');
-    input.value = '3';
-    input.dispatchEvent(new KeyboardEvent('keyup', { code: 'ArrowLeft' }));
+    const tooltip = block.querySelector('.tooltip--text');
+    expect(tooltip.textContent).to.not.be.empty;
+    expect(input.getAttribute('aria-valuetext')).to.equal(`${input.value} ${tooltip.textContent}`);
+    for (const value of ['1', '2', '3', '4', '5']) {
+      input.value = value;
+      input.dispatchEvent(new Event('input'));
 
-    expect(parseFloat(input.value)).to.equal(2);
-    expect(block.classList.contains('two-stars')).to.be.true;
-  });
-
-  it('scrollToScrollAnchor: second ArrowLeft keyup uses direct scroll (non-first-time path)', async () => {
-    await decorate(block);
-    await waitForSlider(block);
-
-    const input = block.querySelector('input[type=range]');
-    input.value = '5';
-    // First keyup — firstTimeInteract=true
-    input.dispatchEvent(new KeyboardEvent('keyup', { code: 'ArrowLeft' }));
-    expect(parseFloat(input.value)).to.equal(4);
-    // Second keyup — firstTimeInteract=false (direct scroll path)
-    input.dispatchEvent(new KeyboardEvent('keyup', { code: 'ArrowLeft' }));
-    expect(parseFloat(input.value)).to.equal(3);
-  });
-
-  it('scrollToScrollAnchor: ArrowRight keyup triggers updateSliderValue (value clamped to max)', async () => {
-    await decorate(block);
-    await waitForSlider(block);
-
-    const input = block.querySelector('input[type=range]');
-    input.value = '3';
-    // += 1 concatenates ('3' + 1 = '31'), range input clamps to max=5
-    input.dispatchEvent(new KeyboardEvent('keyup', { code: 'ArrowRight' }));
-
-    expect(parseFloat(input.value)).to.equal(5);
-    expect(block.classList.contains('five-stars')).to.be.true;
+      expect(tooltip.textContent).to.not.be.empty;
+      expect(input.getAttribute('aria-valuetext')).to.equal(`${value} ${tooltip.textContent}`);
+    }
   });
 
   it('mousedown removes transition from tooltip and slider fill', async () => {
@@ -416,31 +391,6 @@ describe('Ratings Block - slider interactions', () => {
     expect(input.value).to.equal('5');
     expect(tooltip.style.insetInlineStart).to.equal('140px');
     expect(sliderFill.style.width).to.equal('170px');
-
-    input.value = '3';
-    input.dispatchEvent(new KeyboardEvent('keyup', { code: 'ArrowLeft' }));
-    expect(input.value).to.equal('4');
-    input.dispatchEvent(new KeyboardEvent('keyup', { code: 'ArrowRight' }));
-    expect(input.value).to.equal('3');
-  });
-
-  it('textarea focus stops countdown and shows submit section', async () => {
-    await decorate(block);
-    await waitForSlider(block);
-
-    const input = block.querySelector('input[type=range]');
-    const textarea = block.querySelector('textarea');
-    const commentBox = block.querySelector('.slider-comment');
-
-    // Start countdown with a non-feedback-required star
-    input.value = '4';
-    input.dispatchEvent(new Event('change'));
-    expect(window.ratingSubmitCountdown).to.not.be.null;
-
-    textarea.dispatchEvent(new Event('focus'));
-
-    expect(window.ratingSubmitCountdown).to.be.null;
-    expect(commentBox.classList.contains('submit--appear')).to.be.true;
   });
 
   it('restores textarea value and slider position from localStorage on init', async () => {

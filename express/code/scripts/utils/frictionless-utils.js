@@ -786,6 +786,8 @@ export async function preloadQuickAction(quickAction, block, options) {
     const id = `${quickAction}-container`;
     const quickActionContainer = block.querySelector(`#${id}`)
       ?? createTag('div', { id, class: 'quick-action-container hidden' });
+    if (!quickActionContainer.classList.contains('hidden')) return sdk;
+    quickActionContainer.inert = true;
     if (!quickActionContainer.isConnected) block.append(quickActionContainer);
     sdk?.quickAction.warmup(getQuickActionId(quickAction), 'preload', createContainerConfig(quickAction));
     return sdk;

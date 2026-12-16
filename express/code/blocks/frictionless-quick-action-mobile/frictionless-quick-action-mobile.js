@@ -89,6 +89,7 @@ export async function runQuickAction(quickActionId, data, block) {
   quickActionContainer = block.querySelector(`#${id}`)
     ?? createTag('div', { id, class: 'quick-action-container' });
   quickActionContainer.classList.remove('hidden');
+  quickActionContainer.inert = false;
   if (!quickActionContainer.isConnected) block.append(quickActionContainer);
 
   ui2SDK();

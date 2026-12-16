@@ -1,4 +1,4 @@
-import { getLibs, getFixedTopOffset, getLottie, lazyLoadLottiePlayer, toClassName, getIconElementDeprecated, decorateButtonsDeprecated } from '../../scripts/utils.js';
+import { getLibs, getFixedTopOffset, toClassName, getIconElementDeprecated, decorateButtonsDeprecated } from '../../scripts/utils.js';
 import { splitAndAddVariantsWithDash } from '../../scripts/utils/decorate.js';
 import {
   createStarRating,
@@ -43,27 +43,53 @@ export default async function decorate(block) {
     return;
   }
 
-  let submitButtonText;
-  let submissionTitle;
-  let submissionText;
-  let defaultTitle;
-  let actionNotUsedText;
-  let alreadySubmittedTitle;
-  let alreadySubmittedText;
-  let votesText;
-  let sheet;
-  let sheetCamelCase;
-  let actionSegments;
-  let ratingTotal;
-  let ratingAverage;
+  const rows = Array.from(block.children);
+  if (!rows[1]) return;
+
+  const authoredHeading = rows[0].querySelector('h1')
+    ?? rows[0].querySelector('h2')
+    ?? rows[0].querySelector('h3')
+    ?? rows[0].querySelector('h4');
+  const headingTag = authoredHeading ? authoredHeading.tagName : 'h3';
+  const cta = rows[0].querySelector('a');
+  const sheet = rows[1].firstElementChild.textContent.trim();
+  const sheetCamelCase = sheet
+    .replace(/(?:^\w|[A-Z]|\b\w)/g, (w, i) => (i === 0 ? w.toLowerCase() : w.toUpperCase()))
+    .replace(/\s+|-+|\/+/g, '');
+
+  const { replaceKeyArray } = await import(`${getLibs()}/features/placeholders.js`);
+  const config = getConfig();
+  const [ratings, labels, data] = await Promise.all([
+    Promise.all(RATINGS_CONFIG.map(async (rating) => {
+      const { ratingKey, textKey, inputKey } = rating;
+      const [text, textareaLabel, textareaInside] = await replaceKeyArray(
+        [ratingKey, textKey, inputKey],
+        config,
+      );
+      return {
+        ...rating, text, textareaLabel, textareaInside, img: getIconElementDeprecated(rating.img),
+      };
+    })),
+    replaceKeyArray([
+      'rating-submit',
+      'rating-submission-title',
+      'rating-submission-text',
+      'rating-default-title',
+      'rating-action-not-used',
+      'rating-already-submitted-title',
+      'rating-already-submitted-text',
+      'rating-votes',
+    ], config),
+    fetchRatingsData(sheet),
+  ]);
+  const [
+    submitButtonText, submissionTitle, submissionText, defaultTitle, actionNotUsedText,
+    alreadySubmittedTitle, alreadySubmittedText, votesText,
+  ] = labels;
+  const { average: ratingAverage, total: ratingTotal, segments: actionSegments } = data ?? {};
+  const actionTitle = authoredHeading ? authoredHeading.textContent.trim() : defaultTitle;
   const showRatingAverage = block.classList.contains('show-average')
     || (block.classList.contains('show') && block.classList.contains('average'));
-
-  // Use RATINGS_CONFIG instead of local ratings array
-  const ratings = RATINGS_CONFIG.map((config) => ({
-    ...config,
-    img: getIconElementDeprecated(config.img),
-  }));
 
   // Updates the front-end style of the slider.
   function updateSliderStyle(value) {
@@ -73,7 +99,7 @@ export default async function decorate(block) {
     const thumbWidth = 60;
     const pos = (value - $input.getAttribute('min'))
         / ($input.getAttribute('max') - $input.getAttribute('min'));
-    const titlePos = pos * ($input.offsetWidth - thumbWidth);
+    const titlePos = pos * Math.max(0, $input.offsetWidth - thumbWidth);
     $tooltip.style.insetInlineStart = `${titlePos}px`;
     $sliderFill.style.width = `${titlePos + thumbWidth / 2}px`;
   }
@@ -91,89 +117,41 @@ export default async function decorate(block) {
     const submit = block.querySelector('input[type=submit]');
     const scrollAnchor = block.querySelector('.ratings-scroll-anchor');
     const commentBox = block.querySelector('.slider-comment');
-    const timerAnimation = createTag('div', { class: 'timer' });
     const syncSubmitDisabledState = () => {
       const shouldDisable = textarea.hasAttribute('required') && textarea.value.trim() === '';
       if (shouldDisable === (submit.getAttribute('aria-disabled') === 'true')) return;
       if (shouldDisable) submit.setAttribute('aria-disabled', 'true');
       else submit.removeAttribute('aria-disabled');
     };
-    // Countdown timer to auto-submit
-    const countdown = (bool) => {
-      if (bool) {
-        timerAnimation.innerHTML = getLottie(
-          'countdown',
-          '/express/code/blocks/ratings/countdown.json',
-          false,
-          true,
-          false,
-          false,
-        );
-        let counter = 10;
-        window.ratingSubmitCountdown = setInterval(() => {
-          if (counter > 0) {
-            counter -= 1;
-          } else {
-            clearInterval(window.ratingSubmitCountdown);
-            window.ratingSubmitCountdown = null;
-            if (submit.getAttribute('aria-disabled') !== 'true') submit.click();
-          }
-        }, 920);
-      } else if (window.ratingSubmitCountdown) {
-        clearInterval(window.ratingSubmitCountdown);
-        window.ratingSubmitCountdown = null;
-      }
-    };
-    // Updates the comment box
-    const updateCommentBoxAndTimer = () => {
-      const val = parseFloat(input.value) ?? 0;
-      const index = Math.round(val);
-      if (val !== index) return;
-      if (ratings[index - 1].feedbackRequired || textarea.value !== '') {
-        commentBox.classList.add('submit--appear');
-        timerAnimation.remove();
-        countdown(false);
-      } else {
-        commentBox.classList.remove('submit--appear');
-        stars[index - 1].parentElement.appendChild(timerAnimation);
-        countdown(true);
-      }
-      commentBox.classList.add('comment--appear');
+    const updateSliderPresentation = ({ text, img }) => {
+      input.setAttribute('aria-valuetext', `${input.value} ${text}`);
+      tooltipText.textContent = text;
+      tooltipImg.replaceChildren(img);
+      updateSliderStyle(input.value);
     };
     // Updates the value of the slider and tooltip.
-    const updateSliderValue = (snap = true) => {
-      timerAnimation.remove();
-      countdown(false);
-      let val = parseFloat(input.value) ?? 0;
-      const index = Math.round(val);
-      if (snap) {
-        val = index;
-        input.value = index;
-        updateCommentBoxAndTimer();
-      }
-      tooltipText.textContent = ratings[index - 1].text;
-      tooltipImg.innerHTML = '';
-      tooltipImg.appendChild(ratings[index - 1].img);
-      textareaLabel.textContent = ratings[index - 1].textareaLabel;
-      textarea.setAttribute('placeholder', ratings[index - 1].textareaInside);
-      if (ratings[index - 1].feedbackRequired) {
+    const updateSliderValue = () => {
+      const selectedRating = ratings[input.valueAsNumber - 1];
+      updateSliderPresentation(selectedRating);
+      textareaLabel.textContent = selectedRating.textareaLabel;
+      textarea.setAttribute('placeholder', selectedRating.textareaInside);
+      if (selectedRating.feedbackRequired) {
         textarea.setAttribute('required', 'true');
       } else {
         textarea.removeAttribute('required');
       }
       ratings.forEach((obj) => block.classList.remove(obj.class));
-      block.classList.add(ratings[index - 1].class);
-      block.classList.add('rated');
+      block.classList.add(selectedRating.class, 'rated');
+      commentBox.classList.add('comment--appear', 'submit--appear');
+      commentBox.inert = false;
       localStorage.setItem(
         `ccxActionRatingsFeedback${sheetCamelCase}`,
         `${input.value},${textarea.value}`,
       );
-      updateSliderStyle(input.value);
       syncSubmitDisabledState();
     };
     // Slider event listeners.
-    input.addEventListener('input', () => updateSliderValue(false));
-    input.addEventListener('change', () => updateSliderValue());
+    input.addEventListener('input', updateSliderValue);
     let firstTimeInteract = true;
     const scrollToScrollAnchor = () => {
       if (firstTimeInteract) {
@@ -185,22 +163,7 @@ export default async function decorate(block) {
         scrollAnchor.scrollIntoViewIfNeeded(false);
       }
     };
-    input.addEventListener('keyup', (e) => {
-      const isRTL = getComputedStyle(block).direction === 'rtl';
-      if (e.code === 'ArrowLeft') {
-        input.value = isRTL ? Number(input.value) + 1 : input.value - 1;
-      } else if (e.code === 'ArrowDown') {
-        input.value -= 1;
-      } else if (e.code === 'ArrowRight') {
-        input.value = isRTL ? Number(input.value) - 1 : input.value + 1;
-      } else if (e.code === 'ArrowUp') {
-        input.value += 1;
-      } else {
-        return;
-      }
-      updateSliderValue();
-      scrollToScrollAnchor();
-    });
+    input.addEventListener('change', scrollToScrollAnchor);
     ['mousedown', 'touchstart'].forEach((event) => {
       input.addEventListener(event, () => {
         tooltip.style.transition = 'none';
@@ -211,10 +174,8 @@ export default async function decorate(block) {
       input.addEventListener(event, () => {
         tooltip.style.transition = 'inset-inline-start .3s';
         sliderFill.style.transition = 'width .3s';
-        if (
-          (!textarea.getAttribute('required') && textarea.value !== '')
-          || textarea.value !== ''
-        ) {
+        if (commentBox.inert) updateSliderValue();
+        if (textarea.value !== '') {
           submit.focus({ preventScroll: true });
         }
         scrollToScrollAnchor();
@@ -230,11 +191,6 @@ export default async function decorate(block) {
         scrollToScrollAnchor();
       });
     });
-    textarea.addEventListener('focus', () => {
-      commentBox.classList.add('submit--appear');
-      timerAnimation.remove();
-      countdown(false);
-    });
     // Get text from localStorage if they navigated away after typing then came back
     textarea.addEventListener('keyup', () => {
       localStorage.setItem(
@@ -244,6 +200,7 @@ export default async function decorate(block) {
       syncSubmitDisabledState();
     });
     textarea.addEventListener('input', syncSubmitDisabledState);
+    updateSliderPresentation(ratings[input.valueAsNumber - 1]);
     const ccxActionRatingsFeedback = localStorage.getItem(
       `ccxActionRatingsFeedback${sheetCamelCase}`,
     );
@@ -254,7 +211,6 @@ export default async function decorate(block) {
       if (localStoragetext && localStoragetext !== '') {
         textarea.value = localStoragetext;
         input.value = localStorageRating;
-        commentBox.classList.add('comment--appear');
         updateSliderValue();
       }
     }
@@ -262,7 +218,7 @@ export default async function decorate(block) {
   }
 
   // Decorates the rating Form and Slider HTML.
-  async function decorateRatingSlider(title, headingTag = 'h3') {
+  async function decorateRatingSlider(title) {
     const headingWrapper = createTag('div', { class: 'ratings-heading' });
     const heading = createTag(headingTag, { id: toClassName(title) });
     heading.textContent = title;
@@ -286,8 +242,8 @@ export default async function decorate(block) {
       id: 'rating',
       min: '1',
       max: '5',
-      step: '0.001',
-      value: '4.5',
+      step: '1',
+      value: '4',
       'aria-labelledby': toClassName(title),
     });
     slider.appendChild(input);
@@ -306,7 +262,6 @@ export default async function decorate(block) {
       </div>
     `,
     );
-    slider.querySelector('.tooltip--image').append(getIconElementDeprecated('emoji-star-struck'));
     form.insertAdjacentHTML(
       'beforeend',
       /* html */ `
@@ -317,7 +272,7 @@ export default async function decorate(block) {
         <div class="vertical-line"><button type="button" aria-label="4" class="stars four-stars"></button></div>
         <div class="vertical-line"><button type="button" aria-label="5" class="stars five-stars"></button></div>
       </div>
-      <div class="slider-comment">
+      <div class="slider-comment" inert>
         <label for="comment"></label>
         <textarea id="comment" name="comment" rows="4" placeholder=""></textarea>
         <input type="submit" value="${submitButtonText}">
@@ -334,6 +289,7 @@ export default async function decorate(block) {
     // Form-submit event listener.
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
+      if (form.querySelector('.slider-comment').inert) return;
       if (form.querySelector('[type=submit]')?.getAttribute('aria-disabled') === 'true') return;
       const rating = input.value;
       const comment = form.querySelector('#comment').value;
@@ -353,12 +309,7 @@ export default async function decorate(block) {
   }
 
   // Decorate block state when user is not allowed to rate (already rated / hasn't used block)
-  async function decorateCannotRateBlock(
-    title,
-    paragraph,
-    CTA = null,
-    headingTag = 'h3',
-  ) {
+  async function decorateCannotRateBlock(title, paragraph, actionLink = null) {
     const headingWrapper = createTag('div', { class: 'ratings-heading' });
     const heading = createTag(headingTag, { id: toClassName(title) });
     heading.textContent = title;
@@ -383,95 +334,22 @@ export default async function decorate(block) {
     const p = createTag('p');
     p.textContent = paragraph;
     textAndCTA.appendChild(p);
-    if (CTA) textAndCTA.appendChild(CTA);
+    if (actionLink) textAndCTA.appendChild(actionLink);
     block.appendChild(textAndCTA);
   }
 
-  // Determine if user is allowed to rate, and then re-decorate the block.
-  async function regenerateBlockState(title, CTA, headingTag = 'h3') {
-    block.innerHTML = '';
-    const actionRated = hasRated(sheet);
-    const actionUsed = determineActionUsed(actionSegments);
-    if (actionRated) {
-      await decorateCannotRateBlock(
-        alreadySubmittedTitle,
-        alreadySubmittedText,
-        null,
-        headingTag,
-      );
-      block.classList.add('submitted');
-    } else if (actionUsed) {
-      await decorateRatingSlider(title, headingTag);
-    } else {
-      await decorateCannotRateBlock(title, actionNotUsedText, CTA, headingTag);
-    }
+  block.replaceChildren();
+  if (hasRated(sheet)) {
+    await decorateCannotRateBlock(alreadySubmittedTitle, alreadySubmittedText);
+    block.classList.add('submitted');
+  } else if (determineActionUsed(actionSegments)) {
+    await decorateRatingSlider(actionTitle);
+  } else {
+    await decorateCannotRateBlock(actionTitle, actionNotUsedText, cta);
   }
 
-  const rows = Array.from(block.children);
-  if (!rows[1]) return;
-
-  const heading = rows[0].querySelector('h1')
-      ?? rows[0].querySelector('h2')
-      ?? rows[0].querySelector('h3')
-      ?? rows[0].querySelector('h4');
-  const headingTag = heading ? heading.tagName : 'h3';
-  const CTA = rows[0].querySelector('a');
-  const $sheet = rows[1].firstElementChild;
-  const actionTitle = heading ? heading.textContent.trim() : defaultTitle;
-  sheet = $sheet.textContent.trim();
-  sheetCamelCase = sheet
-    .replace(/(?:^\w|[A-Z]|\b\w)/g, (w, i) => (i === 0 ? w.toLowerCase() : w.toUpperCase()))
-    .replace(/\s+|-+|\/+/g, '');
-  block.innerHTML = '';
-  lazyLoadLottiePlayer(block);
-
-  await regenerateBlockState(actionTitle, CTA, headingTag);
-
-  // When the ratings are retrieved.
-  document.addEventListener('ratings_received', async () => {
-    await regenerateBlockState(actionTitle, CTA, headingTag);
+  if (ratingAverage || ratingTotal) {
     block.classList.add('ratings_received');
     buildSchema(ratingAverage, ratingTotal);
-  });
-
-  const data = await fetchRatingsData(sheet);
-  if (data?.average) {
-    ratingAverage = data.average;
   }
-  if (data?.total) {
-    ratingTotal = data.total;
-  }
-  if (data?.segments) {
-    actionSegments = data.segments;
-  }
-  if (ratingAverage || ratingTotal) {
-    document.dispatchEvent(new Event('ratings_received'));
-  }
-
-  import(`${getLibs()}/features/placeholders.js`).then(async (mod) => {
-    ratings[0].text = await mod.replaceKey('one-star-rating', getConfig());
-    ratings[0].textareaLabel = await mod.replaceKey('one-star-rating-text', getConfig());
-    ratings[0].textareaInside = await mod.replaceKey('one-star-rating-input', getConfig());
-    ratings[1].text = await mod.replaceKey('two-star-rating', getConfig());
-    ratings[1].textareaLabel = await mod.replaceKey('two-star-rating-text', getConfig());
-    ratings[1].textareaInside = await mod.replaceKey('two-star-rating-input', getConfig());
-    ratings[2].text = await mod.replaceKey('three-star-rating', getConfig());
-    ratings[2].textareaLabel = await mod.replaceKey('three-star-rating-text', getConfig());
-    ratings[2].textareaInside = await mod.replaceKey('three-star-rating-input', getConfig());
-    ratings[3].text = await mod.replaceKey('four-star-rating', getConfig());
-    ratings[3].textareaLabel = await mod.replaceKey('four-star-rating-text', getConfig());
-    ratings[3].textareaInside = await mod.replaceKey('four-star-rating-input', getConfig());
-    ratings[4].text = await mod.replaceKey('five-star-rating', getConfig());
-    ratings[4].textareaLabel = await mod.replaceKey('five-star-rating-text', getConfig());
-    ratings[4].textareaInside = await mod.replaceKey('five-star-rating-input', getConfig());
-    submitButtonText = await mod.replaceKey('rating-submit', getConfig());
-    submissionTitle = await mod.replaceKey('rating-submission-title', getConfig());
-    submissionText = await mod.replaceKey('rating-submission-text', getConfig());
-    defaultTitle = await mod.replaceKey('rating-default-title', getConfig());
-    actionNotUsedText = await mod.replaceKey('rating-action-not-used', getConfig());
-    alreadySubmittedTitle = await mod.replaceKey('rating-already-submitted-title', getConfig());
-    alreadySubmittedText = await mod.replaceKey('rating-already-submitted-text', getConfig());
-    votesText = await mod.replaceKey('rating-votes', getConfig());
-    await regenerateBlockState(actionTitle, CTA, headingTag);
-  });
 }
